@@ -1,0 +1,22 @@
+name: python
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [build-python.sh, patches/python.patch, 'toolchain/ps5-cc', 'toolchain/python-library.py', .github/workflows/python.yml]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the tools
+        run: sudo apt-get update -q && sudo apt-get install -yq clang-18 lld-18 llvm-18 zstd patch
+      - run: ./build-python.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5-python
+          path: work/ps5-python.tar.zst
+          compression-level: 0

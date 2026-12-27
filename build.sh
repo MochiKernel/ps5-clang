@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# build.sh [get|tools|ps5|pack]... : builds Clang and LLD as libraries for a PS5 app, all in work/. Without arguments: everything.
-#   get   : LLVM's source and ps5-kit, checked against their SHA-256
+# build.sh [kit|get|tools|ps5|pack]... : builds Clang and LLD as libraries for a PS5 app, all in work/. Without arguments: everything.
+#   kit   : ps5-kit's SDK, checked against its SHA-256
+#   get   : LLVM's source, checked in the same way, and kit
 #   tools : the two table generators that LLVM's build runs on this computer
 #   ps5   : the libraries. STOP_AFTER (such as 280m) ends it early; run it again to go on
 #   pack  : work/ps5-clang.tar.zst
@@ -20,11 +21,16 @@ fetch() { # URL FILE SHA256
   [[ -f $2 ]] || { curl -fsSL --retry 3 -o "$2.part" "$1"; mv "$2.part" "$2"; }
   echo "$3  $2" | sha256sum --check --strict --quiet
 }
+kit() {
+  fetch https://github.com/Cloudiny/dkb-ps5-recomp/releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst kit.tar.zst \
+    57f1c2a98b915eae28435387452bb91979a6b14847ffc9cc42a94903a4596081
+  [[ -d kit/sdk ]] || tar --zstd -xf kit.tar.zst --wildcards '*kit/sdk/*' --transform 's,^.*kit/sdk/,kit/sdk/,'
+  mkdir -p empty; for l in m rt; do [[ -f empty/lib$l.a ]] || "$LLVM_BIN/llvm-ar" rc empty/lib$l.a; done
+  [[ -f $PS5_SDK/target/lib/libc++.a ]] || { echo "ps5-kit has no SDK where it is expected" >&2; exit 1; }
+}
 get() {
   fetch https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvm/llvm-project-$llvm.src.tar.xz llvm.tar.xz \
     2929f62d69dec0379e529eb632c40e15191e36f3bd58c2cb2df0413a0dc48651
-  fetch https://github.com/Cloudiny/dkb-ps5-recomp/releases/download/ps5-kit-v1/ps5-kit-v1.tar.zst kit.tar.zst \
-    57f1c2a98b915eae28435387452bb91979a6b14847ffc9cc42a94903a4596081
   if [[ ! -d src ]]; then
     mkdir -p unpack
     tar -xJf llvm.tar.xz -C unpack --strip-components=1 --exclude='*/test/*' --exclude='*/unittests/*' \
@@ -32,9 +38,7 @@ get() {
     patch -s -p1 -d unpack < "$here/patches/read-files.patch"
     mv unpack src
   fi
-  [[ -d kit/sdk ]] || tar --zstd -xf kit.tar.zst --wildcards '*kit/sdk/*' --transform 's,^.*kit/sdk/,kit/sdk/,'
-  mkdir -p empty; for l in m rt; do [[ -f empty/lib$l.a ]] || "$LLVM_BIN/llvm-ar" rc empty/lib$l.a; done
-  [[ -f $PS5_SDK/target/lib/libc++.a ]] || { echo "ps5-kit has no SDK where it is expected" >&2; exit 1; }
+  kit
 }
 tools() {
   [[ -f host/build.ninja ]] || cmake -S src/llvm -B host "${common[@]}" -DCMAKE_C_COMPILER="$LLVM_BIN/clang" -DCMAKE_CXX_COMPILER="$LLVM_BIN/clang++" > host.log

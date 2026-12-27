@@ -27,3 +27,9 @@ One 25.4 MB file of generated C, ps5-kit's options (-O1), 13 cores visible, 11.7
 - ps5-kit has 512 MB for all thread stacks: 64 MB each allowed only 8 threads. fs:0 is not the address of the thread's control block on the PS5.
 - Profile: finding captured pointers is about 9% of the time (LLVM's visited set is per use; per value would do). Homebrew's Clang is faster partly
   because it is built with a profile (PGO); that is open for ours.
+
+## The lifter, before any work on it (Mac M4, one process, Splatoon Raiders)
+
+- Finding 257,323 functions (18.4 million instructions): 19 s. Coverage report: 12 s, not needed for a build. Memory: 2.2 GB.
+- Writing the C: about 170 s in one process (a sample of 1 in 25 functions took 6.7 s), of which the C++ translator is a small part.
+- With the edits after it (30 to 50 s), about 4 minutes on the Mac in one process; the PS5 is 4 to 5 times slower for one thread.

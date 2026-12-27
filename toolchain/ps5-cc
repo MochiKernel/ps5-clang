@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# A C compiler for configure scripts: the settings of ps5.cmake. Needs PS5_SDK, LLVM_BIN, PS5_LLD and PS5_EMPTY in the environment.
+sdk=$PS5_SDK/target; link=(-nostdlib -pie "--ld-path=$PS5_LLD" "-L$PS5_EMPTY" "-L$sdk/lib" "$sdk/lib/crt1.o"
+  -Wl,--defsym=__eh_frame_start=0,--defsym=__eh_frame_end=0,--defsym=__eh_frame_hdr_start=0,--defsym=__eh_frame_hdr_end=0)
+libs=(-lc -lkernel_web -lSceLibcInternal -lSceNet)
+for a; do case $a in -c|-E|-S|-M|-MM|--version|-dumpmachine|-print-*) link=(); libs=();; esac; done
+exec "$LLVM_BIN/clang" --target=x86_64-unknown-freebsd9 -D__PROSPERO__=1 -D__SCE__=1 -fshort-wchar -fPIC -femulated-tls -fno-stack-protector \
+  -march=znver2 -nostdlibinc -isystem "$sdk/include" -ffunction-sections -fdata-sections -w -Qunused-arguments "${link[@]}" "$@" "${libs[@]}"

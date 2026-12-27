@@ -1,0 +1,47 @@
+Python 3.12.3 as a library in a PS5 title: configure knows the console's system, and nothing asks for close-on-exec, which the console refuses.
+
+--- a/configure
++++ b/configure
+@@ -4273,6 +4273,10 @@
+ 	*-*-vxworks*)
+ 	    ac_sys_system=VxWorks
+ 	    ;;
++	*-*-freebsd*)
++		ac_sys_system=FreeBSD
++		ac_sys_release=11
++		;;
+ 	*-*-emscripten)
+ 	    ac_sys_system=Emscripten
+ 	    ;;
+@@ -4338,6 +4342,9 @@
+ 	*-*-vxworks*)
+ 		_host_cpu=$host_cpu
+ 		;;
++	*-*-freebsd*)
++		_host_cpu=$host_cpu
++		;;
+ 	wasm32-*-* | wasm64-*-*)
+ 		_host_cpu=$host_cpu
+ 		;;
+--- a/Python/fileutils.c
++++ b/Python/fileutils.c
+@@ -1402,6 +1402,9 @@
+ static int
+ get_inheritable(int fd, int raise)
+ {
++#ifdef __PROSPERO__
++    return 0; /* PS5: a title starts no programs, and the console refuses the question (EINVAL) */
++#endif
+ #ifdef MS_WINDOWS
+     HANDLE handle;
+     DWORD flags;
+@@ -1447,6 +1450,9 @@
+ static int
+ set_inheritable(int fd, int inheritable, int raise, int *atomic_flag_works)
+ {
++#ifdef __PROSPERO__
++    return 0;
++#endif
+ #ifdef MS_WINDOWS
+     HANDLE handle;
+     DWORD flags;
