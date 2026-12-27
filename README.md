@@ -21,10 +21,17 @@ The result is `work/ps5-clang.tar.zst`: the libraries, their headers and Clang's
 - `toolchain/ps5.cmake` compiles LLVM with the ordinary Clang 18 for FreeBSD, with the PS5's macros and the PS5 headers and libraries of ps5-kit. The PS5 target cannot build LLVM itself: there, an empty base class does not pass on its alignment, and LLVM's `TrailingObjects` depends on that. The C++ library's types have the same sizes both ways.
 - `patches/read-files.patch` makes LLVM read files instead of mapping them, because an app may not map a file.
 
+## The test app
+
+`app/` turns the libraries into a function that compiles C (`compiler.cpp`), with a memory allocator for its threads (`fast_heap.c`) and a progress screen. `app/test_app.py` builds an app that measures how fast a console compiles a file of a ps5-kit project's generated C. That file is the game's code: the built app is only for your own console and must not be shared.
+
+Measured on a PS5: 1.2 MB of C a second with 12 threads. See [app/NOTES.md](app/NOTES.md).
+
 ## Credits
 
 - [LLVM](https://llvm.org), Apache License 2.0 with LLVM exceptions
 - [dread-ps5](https://github.com/ayanemran/dread-ps5) by ayanemran, GPL-3.0, which first ran Clang inside a PS5 app and found both problems above
+- [Montserrat](https://github.com/JulietaUla/Montserrat), SIL Open Font License 1.1 (`app/font`)
 - [ps5-kit](https://github.com/Cloudiny/dkb-ps5-recomp) and [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk), GPL-3.0
 
 License: GPL-3.0, see [LICENSE](LICENSE).
