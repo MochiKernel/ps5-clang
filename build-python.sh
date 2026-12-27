@@ -16,15 +16,17 @@ if [[ ! -f python-ps5/Makefile ]]; then
   printf 'ac_cv_file__dev_ptmx=no\nac_cv_file__dev_ptc=no\nac_cv_buggy_getaddrinfo=no\n' > config.site
   off=(); for m in _ctypes _ctypes_test _curses _curses_panel _dbm _gdbm _tkinter _sqlite3 _ssl _hashlib _lzma _bz2 _uuid _crypt readline nis ossaudiodev \
     _multiprocessing _posixshmem _testcapi _testclinic _testinternalcapi _testbuffer _testimportmultiple _testmultiphase _testsinglephase _xxtestfuzz \
-    _xxsubinterpreters _xxinterpchannels xxlimited xxlimited_35 xxsubtype syslog termios resource grp mmap _socket _asyncio audioop spwd zlib binascii_zlib; do
+    _xxsubinterpreters _xxinterpchannels xxlimited xxlimited_35 xxsubtype syslog termios resource grp mmap _socket _asyncio audioop spwd zlib; do
     off+=("py_cv_module_$m=n/a"); done
-  env CONFIG_SITE="$PWD/config.site" MODULE_BUILDTYPE=static "${off[@]}" CC="$here/toolchain/ps5-cc" AR="$LLVM_BIN/llvm-ar" RANLIB="$LLVM_BIN/llvm-ranlib" \
+  # (PKG_CONFIG: or it finds this computer's libraries)
+  env CONFIG_SITE="$PWD/config.site" PKG_CONFIG=/bin/false MODULE_BUILDTYPE=static "${off[@]}" CC="$here/toolchain/ps5-cc" AR="$LLVM_BIN/llvm-ar" RANLIB="$LLVM_BIN/llvm-ranlib" \
     READELF="$LLVM_BIN/llvm-readelf" ../Python-$v/configure -C --host=x86_64-unknown-freebsd11 --build=x86_64-linux-gnu --with-build-python=/usr/bin/python3.12 \
     --disable-shared --disable-ipv6 --without-ensurepip --disable-test-modules --without-doc-strings --without-readline --prefix=/app0/python \
     > configure.log 2>&1 || { tail -n 30 configure.log; tail -n 60 config.log; exit 1; }
   # Named by the headers, but not whole or not for an app; memory from mmap would come from a small pool, and malloc's from the large one (dread-ps5).
   sed -i -E 's@^#define (HAVE_MMAP|HAVE_MEMFD_CREATE|HAVE_FORKPTY|HAVE_VFORK|HAVE_OPENPTY|HAVE_LOGIN_TTY|HAVE_COPY_FILE_RANGE) 1@/* & */@' pyconfig.h
   echo '#define HAVE_BROKEN_POSIX_SEMAPHORES 1' >> pyconfig.h   # locks from pthread's, which an app is known to have
+  sed -i 's/-DUSE_ZLIB_CRC32//g' Makefile Modules/Setup.stdlib   # Python has its own
   cd ..
 fi
 make -k -C python-ps5 -j"$(nproc)" libpython3.12.a > python-ps5/make.log 2>&1 || { grep -E -A3 'error: |\*\*\* |not found' python-ps5/make.log | cut -c1-240 | head -n 120 || true; exit 1; }
