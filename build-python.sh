@@ -27,7 +27,7 @@ if [[ ! -f python-ps5/Makefile ]]; then
   echo '#define HAVE_BROKEN_POSIX_SEMAPHORES 1' >> pyconfig.h   # locks from pthread's, which an app is known to have
   cd ..
 fi
-make -C python-ps5 -j"$(nproc)" libpython3.12.a > python-ps5/make.log 2>&1 || { grep -nE 'error|Error' python-ps5/make.log | head -n 40; tail -n 15 python-ps5/make.log; exit 1; }
+make -k -C python-ps5 -j"$(nproc)" libpython3.12.a > python-ps5/make.log 2>&1 || { grep -E -A3 'error: |\*\*\* |not found' python-ps5/make.log | cut -c1-240 | head -n 120 || true; exit 1; }
 rm -rf ps5-python; mkdir -p ps5-python/{lib,include}
 cp python-ps5/libpython3.12.a $(find python-ps5/Modules -name '*.a') ps5-python/lib/
 cp -r Python-$v/Include/. ps5-python/include/; cp python-ps5/pyconfig.h ps5-python/include/; cp Python-$v/LICENSE ps5-python/PYTHON-LICENSE.TXT
