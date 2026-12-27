@@ -1,0 +1,30 @@
+# ps5-clang
+
+Clang and LLD 18.1.3 as static libraries for a PS5 app, so an app can compile C on the console itself.
+
+A PS5 app cannot start another program, so the compiler has to be part of the app and run on its threads.
+
+This repository holds only build scripts and a small patch. It has no game files, no game code and no keys.
+
+## Build
+
+GitHub Actions builds it (`.github/workflows/build.yml`). On Ubuntu 24.04:
+
+```bash
+./build.sh
+```
+
+The result is `work/ps5-clang.tar.zst`: the libraries, their headers and Clang's own C headers.
+
+## How it works
+
+- `toolchain/ps5.cmake` compiles LLVM with the ordinary Clang 18 for FreeBSD, with the PS5's macros and the PS5 headers and libraries of ps5-kit. The PS5 target cannot build LLVM itself: there, an empty base class does not pass on its alignment, and LLVM's `TrailingObjects` depends on that. The C++ library's types have the same sizes both ways.
+- `patches/read-files.patch` makes LLVM read files instead of mapping them, because an app may not map a file.
+
+## Credits
+
+- [LLVM](https://llvm.org), Apache License 2.0 with LLVM exceptions
+- [dread-ps5](https://github.com/ayanemran/dread-ps5) by ayanemran, GPL-3.0, which first ran Clang inside a PS5 app and found both problems above
+- [ps5-kit](https://github.com/Cloudiny/dkb-ps5-recomp) and [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk), GPL-3.0
+
+License: GPL-3.0, see [LICENSE](LICENSE).
