@@ -7,7 +7,7 @@
 # Needs Ubuntu 24.04 with clang-18 lld-18 llvm-18 cmake ninja-build zstd patch curl, and about 6 GB. ccache is used if it is there.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); mkdir -p "$here/work"; cd "$here/work"
-export LLVM_BIN=${LLVM_BIN:-/usr/lib/llvm-18/bin} PS5_SDK=$PWD/kit/sdk; export PS5_LLD=$LLVM_BIN/ld.lld
+export LLVM_BIN=${LLVM_BIN:-/usr/lib/llvm-18/bin} PS5_SDK=$PWD/kit/sdk; export PS5_LLD=$LLVM_BIN/ld.lld PS5_EMPTY=$PWD/empty
 llvm=18.1.3
 common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
   -DLLVM_TARGETS_TO_BUILD=X86 "-DLLVM_ENABLE_PROJECTS=clang;lld" -DLLVM_APPEND_VC_REV=OFF)
@@ -33,6 +33,7 @@ get() {
     mv unpack src
   fi
   [[ -d kit/sdk ]] || tar --zstd -xf kit.tar.zst --wildcards '*kit/sdk/*' --transform 's,^.*kit/sdk/,kit/sdk/,'
+  mkdir -p empty; for l in m rt; do [[ -f empty/lib$l.a ]] || "$LLVM_BIN/llvm-ar" rc empty/lib$l.a; done
   [[ -f $PS5_SDK/target/lib/libc++.a ]] || { echo "ps5-kit has no SDK where it is expected" >&2; exit 1; }
 }
 tools() {
@@ -44,7 +45,7 @@ ps5() {
     -DLLVM_NATIVE_TOOL_DIR="$PWD/host/bin" -DLLVM_TABLEGEN="$PWD/host/bin/llvm-tblgen" -DCLANG_TABLEGEN="$PWD/host/bin/clang-tblgen" \
     -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-sie-ps5 -DLLVM_HOST_TRIPLE=x86_64-unknown-freebsd11 -DLLVM_ENABLE_THREADS=ON \
     -DLLVM_ENABLE_BACKTRACES=OFF -DLLVM_ENABLE_CRASH_OVERRIDES=OFF -DLLVM_ENABLE_PLUGINS=OFF -DLLVM_BUILD_TOOLS=OFF \
-    -DCLANG_BUILD_TOOLS=OFF -DCLANG_SPAWN_CC1=OFF > ps5.log || { tail -n 40 ps5.log; exit 1; }
+    -DCLANG_BUILD_TOOLS=OFF -DCLANG_SPAWN_CC1=OFF > ps5.log || { tail -n 20 ps5.log; grep -h "error:" ps5/CMakeFiles/CMakeConfigureLog.yaml | sort | uniq -c | sort -rn | head -n 40; exit 1; }
   timeout "${STOP_AFTER:-0}" ninja -C ps5 clangFrontend clangCodeGen clang-resource-headers lldELF | awk 'NR % 100 == 0 || /error|FAILED/ { print; fflush() }'
 }
 pack() {

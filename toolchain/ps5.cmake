@@ -1,4 +1,5 @@
-# Compile C and C++ for a PS5 app with an ordinary Clang 18. Needs PS5_SDK (ps5-kit's kit/sdk) and LLVM_BIN in the environment.
+# Compile C and C++ for a PS5 app with an ordinary Clang 18. Needs in the environment: PS5_SDK (ps5-kit's kit/sdk),
+# LLVM_BIN, PS5_LLD (ld.lld) and PS5_EMPTY (a folder with an empty libm.a and librt.a: on the PS5 both are part of libc).
 set(CMAKE_SYSTEM_NAME FreeBSD)
 set(CMAKE_SYSTEM_VERSION 9)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
@@ -17,7 +18,7 @@ set(PS5 "-D__PROSPERO__=1 -D__SCE__=1 -fshort-wchar -fPIC -femulated-tls -fno-st
 set(CMAKE_C_FLAGS_INIT "${PS5} -isystem ${SDK}/include")
 set(CMAKE_CXX_FLAGS_INIT "${PS5} -nostdinc++ -isystem ${SDK}/include/c++/v1 -isystem ${SDK}/include")
 # Only CMake's own checks link with this. The app is linked by the kit, whose linker script has the __eh_frame symbols.
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-nostdlib -pie --ld-path=$ENV{PS5_LLD} -L${SDK}/lib ${SDK}/lib/crt1.o -Wl,--defsym=__eh_frame_start=0,--defsym=__eh_frame_end=0,--defsym=__eh_frame_hdr_start=0,--defsym=__eh_frame_hdr_end=0")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-nostdlib -pie --ld-path=$ENV{PS5_LLD} -L$ENV{PS5_EMPTY} -L${SDK}/lib ${SDK}/lib/crt1.o -Wl,--defsym=__eh_frame_start=0,--defsym=__eh_frame_end=0,--defsym=__eh_frame_hdr_start=0,--defsym=__eh_frame_hdr_end=0")
 set(CMAKE_C_STANDARD_LIBRARIES "-lc -lkernel_web -lSceLibcInternal -lSceNet")
 set(CMAKE_CXX_STANDARD_LIBRARIES "-lc++ -lc++abi -lunwind -lc -lkernel_web -lSceLibcInternal -lSceNet")
 set(CMAKE_FIND_ROOT_PATH ${SDK})
