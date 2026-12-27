@@ -14,7 +14,7 @@ static void fatal(const char *why) { fprintf(stderr, "LLVM gave up: %s\n", why);
 static void *work(void *at) {
     const long i = (long)at;
     char why[4096];
-    if (!compiler_run((const char *const *)args, count, source, &made[i].data, &made[i].size, why, sizeof why)) {
+    if (!compiler_run((const char *const *)args, count, source, NULL, 0, &made[i].data, &made[i].size, why, sizeof why)) {
         fprintf(stderr, "%s\n", why);
         bad = 1;
     }

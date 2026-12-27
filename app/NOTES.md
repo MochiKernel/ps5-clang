@@ -41,3 +41,30 @@ One 25.4 MB file of generated C, ps5-kit's options (-O1), 13 cores visible, 11.7
   doesn't have, unless its program name has a folder (`lifter/python.c`).
 - To build `_lift` for a computer's Python: `clang++ -std=c++20 -O2 -bundle -undefined dynamic_lookup -I<Python's include>
   -DTRANSLATOR='"<ps5-kit>/kit/src/third_party/a64-kit/lift/suyu/arm64_to_c.h"' lifter/_lift.cpp -o _lift.so`, then `lifter/test_lift.py <ps5-kit>/kit/src`.
+
+## The linker (Splatoon Raiders, 78 objects, 691 MB)
+
+- `app/linker.cpp` is LLD as a function. The Mac's result, twice in one process: 5 s, 2.0 GB, byte for byte the `game_code.so` (472 MB) of ld.lld.
+- On the PS5 (`linker/test_app.py`, 2026-12-27): 4.7 s with 12 threads (first read of the objects), 3.6 s with 1 thread right after; at most
+  1.5 GB; both files the computer's. The threads don't matter: reading and writing is most of it.
+
+## All in one (Splatoon Raiders, 257,323 functions, 1497 MB of C in 350 files)
+
+`builder/`: the lifter's thread writes the C while 12 threads compile it; it compiles too when it is done. On the PS5 (2026-12-27) the result,
+450 MB, is byte for byte the Mac's.
+
+| Run | What happened |
+|---|---|
+| Mac M4, 9 threads | 14 min 40 s, 7.1 GB |
+| PS5, 1 | out of memory after 10 minutes with 81 files: see below |
+| PS5, 2 | went on with those: everything compiled 17.5 minutes after the start, at most 9.5 GB. The link had no memory for its output |
+| PS5, 3 | only linked: 6.5 s, and the file is the Mac's |
+
+- From nothing it should take about 20 minutes. One run from start to end, with the link right after the compiler, was not measured yet.
+- `fast_heap.c` kept every page for the size it was first used for, in every thread, so each new kind of file added memory. Now a thread gives its
+  empty pages to all after each file (0.2 s): 32 files on the Mac with 9 threads take 3.5 GB instead of 4.6 GB. The objects are the same.
+- LLVM takes the linker's output from mmap, which has less than 1 GB in an app. `linker.cpp` takes it from the heap instead.
+- The machine code differs a little from that of ps5-kit's own 25 MB files, because the compiler sees other neighbours of a function. The C is
+  the same: every function was compared with the ordinary build's.
+- On a computer: `builder/port.py PROJECT SPLIT FILES`, `builder/host_build.sh PROGRAM`, then `PROGRAM FILES EXEFS WORK THREADS`. Python's
+  `lib-dynload/*.so` have to be linked into FILES/lifter for that.

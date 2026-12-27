@@ -7,6 +7,7 @@ import concurrent.futures
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,20 @@ NOTHING = {"libkernel_sys.so", "libScePosixForWebKit.so", "libSceRandom.so"}
 def names(path, *kind):
     text = subprocess.run([tool("llvm-nm"), *kind, path], capture_output=True, text=True).stdout
     return {l.split()[-1].split("@")[0] for l in text.splitlines() if l.strip() and not l.endswith(":")}
+
+
+def lifter():
+    """What build needs for ../lifter and Python: (sources, libraries, flags, local)"""
+    here = os.path.join(ROOT, "lifter")
+    python = ["-I" + PYTHON + "/include", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-Wno-cast-function-type"]
+    local = []   # what wide.c and none.c define
+    for n in ("wide.c", "none.c"):
+        with open(os.path.join(here, n)) as f:
+            text = f.read()
+        local += re.findall(r"^(?:size_t|W|int|long) \*?(\w+)\(", text, re.M) + re.findall(r"NONE\((\w+)\)(?! long)", text)
+    return ([os.path.join(here, n) for n in ("python.c", "wide.c", "none.c", "_lift.cpp")], sorted(glob.glob(PYTHON + "/lib/*.a")),
+            {"python.c": python, "wide.c": ["-fno-builtin", "-w"], "none.c": ["-fno-builtin", "-w"],
+             "_lift.cpp": ["-std=c++20", '-DTRANSLATOR="%s/src/third_party/a64-kit/lift/suyu/arm64_to_c.h"' % KIT]}, local)
 
 
 def build(title_id, name, work, sources, libraries, icon="{ }", flags={}, local=()):

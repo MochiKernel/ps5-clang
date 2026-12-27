@@ -117,7 +117,7 @@ static void *compile(void *at) {
         char source[64], why[600], *object = NULL;
         size_t size = 0;
         snprintf(source, sizeof source, "/app0/input/p%d.c", part);
-        if (!compiler_run((const char *const *)args, arg_count, source, &object, &size, why, sizeof why)) {
+        if (!compiler_run((const char *const *)args, arg_count, source, NULL, 0, &object, &size, why, sizeof why)) {
             say("%s failed: %s", source, why);
             atomic_store(&r->failed, 1);
             break;

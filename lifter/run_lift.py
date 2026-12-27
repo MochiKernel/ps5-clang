@@ -35,13 +35,16 @@ def replace_packages():
     adr_entries.code_address_refs = code_address_refs
 
 
-def main(kit_src, exefs, work):
+def main(kit_src, exefs, work, prepare=None):
+    """prepare: called when the lifter's modules are there and before it runs"""
     nx2 = os.path.join(kit_src, "nx2")
     sys.path.insert(0, nx2)
     os.environ.update(OOT_WORK=work, LONGSHOT_LIFT_JOBS="1", LONGSHOT_LIFT_NO_FORK="1")
     replace_packages()
     import lift
     lift.coverage = lambda *_: None   # a report only
+    if prepare:
+        prepare()
     os.makedirs(os.path.join(work, "image"), exist_ok=True)
     sys.argv = [os.path.join(nx2, "lift.py"), "--standalone", "--write", "--exefs", exefs, "--work", work]
     lift.main()

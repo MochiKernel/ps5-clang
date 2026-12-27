@@ -22,6 +22,14 @@ The result is `work/ps5-clang.tar.zst`: the libraries, their headers and Clang's
 
 `lifter/` runs ps5-kit's lifter, which turns a game's program into C, in Python inside an app. `python3 lifter/test_app.py EXEFS GEN` builds a test app that lifts your own dump on the PS5 and compares the result with a computer's. For Splatoon Raiders it takes 11 minutes and the files are the same. [Measurements](app/NOTES.md).
 
+## The linker
+
+`app/linker.cpp` is LLD as a function. `python3 linker/test_app.py ARGS SUM` builds a test app that links a game's code on the PS5 and compares the file with a computer's: 5 seconds for Splatoon Raiders, and the same file.
+
+## All in one
+
+`builder/` puts the three together: `build_run` (`builder/build.h`) makes a game's `game_code.so` out of the program in its `exefs` folder. The lifter hands each piece of C to the compiler's threads as soon as it is written, so the C never goes to the disk. A build that was closed goes on where it was. For Splatoon Raiders the PS5 makes the same file as a Mac, in about 20 minutes ([measurements](app/NOTES.md)). `builder/port.py` collects what it needs for one game, `builder/host_build.sh` makes the same builder for a Mac, and `builder/test_app.py` a test app for the PS5.
+
 ## How it works
 
 - `toolchain/ps5.cmake` compiles LLVM with the ordinary Clang 18 for FreeBSD, with the PS5's macros and the PS5 headers and libraries of ps5-kit. The PS5 target cannot build LLVM itself: there, an empty base class does not pass on its alignment, and LLVM's `TrailingObjects` depends on that. The C++ library's types have the same sizes both ways.

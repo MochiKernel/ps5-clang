@@ -36,11 +36,11 @@ void compiler_begin(const char *const *args, int count, void (*fatal)(const char
     llvm::cl::ParseCommandLineOptions((int)own.size(), own.data());
 }
 
-int compiler_run(const char *const *args, int count, const char *source, char **object, size_t *size, char *why, size_t why_size) {
+int compiler_run(const char *const *args, int count, const char *source, const char *text, size_t text_size, char **object, size_t *size, char *why, size_t why_size) {
     std::vector<const char *> all(args, args + count);
     all.insert(all.end(), {"-x", "c", source});
-    std::string text;
-    llvm::raw_string_ostream messages(text);
+    std::string said;
+    llvm::raw_string_ostream messages(said);
 
     clang::CompilerInstance compiler;
     auto *early = new clang::TextDiagnosticBuffer;
@@ -51,6 +51,9 @@ int compiler_run(const char *const *args, int count, const char *source, char **
 
     llvm::SmallString<0> made;
     if (ok) {
+        if (text)
+            compiler.getFrontendOpts().Inputs.assign(
+                1, clang::FrontendInputFile(llvm::MemoryBufferRef(llvm::StringRef(text, text_size), source), clang::InputKind(clang::Language::C)));
         // Clang leaves much of its memory to the end of its process. This process goes on (dread-ps5).
         compiler.getFrontendOpts().DisableFree = false;
         compiler.getCodeGenOpts().DisableFree = false;
@@ -67,7 +70,7 @@ int compiler_run(const char *const *args, int count, const char *source, char **
         else messages << "no memory for the object";
     }
     messages.flush();
-    if (!ok) snprintf(why, why_size, "%s", text.empty() ? "no reason given" : text.c_str());
+    if (!ok) snprintf(why, why_size, "%s", said.empty() ? "no reason given" : said.c_str());
     return ok;
 }
 

@@ -22,7 +22,26 @@ static PyObject *step(PyObject *self, PyObject *args) {
     call->step(number, state, text);
     Py_RETURN_NONE;
 }
-static PyMethodDef methods[] = {{"say", say, METH_O, NULL}, {"step", step, METH_VARARGS, NULL}, {NULL, NULL, 0, NULL}};
+static PyObject *put(PyObject *self, PyObject *args) {
+    (void)self;
+    const char *name, *text;
+    Py_ssize_t size;
+    if (!PyArg_ParseTuple(args, "ss#", &name, &text, &size)) return NULL;
+    int fine;
+    Py_BEGIN_ALLOW_THREADS fine = call->put(name, text, (size_t)size);
+    Py_END_ALLOW_THREADS
+    if (!fine) return PyErr_Format(PyExc_RuntimeError, "%s was not taken", name);
+    Py_RETURN_NONE;
+}
+static PyObject *progress(PyObject *self, PyObject *args) {
+    (void)self;
+    long done, all;
+    if (!PyArg_ParseTuple(args, "ll", &done, &all)) return NULL;
+    call->progress(done, all);
+    Py_RETURN_NONE;
+}
+static PyMethodDef methods[] = {{"say", say, METH_O, NULL}, {"step", step, METH_VARARGS, NULL}, {"put", put, METH_VARARGS, NULL},
+                                {"progress", progress, METH_VARARGS, NULL}, {NULL, NULL, 0, NULL}};
 static struct PyModuleDef definition = {PyModuleDef_HEAD_INIT, "app", NULL, -1, methods, NULL, NULL, NULL, NULL};
 static PyObject *make_module(void) { return PyModule_Create(&definition); }
 

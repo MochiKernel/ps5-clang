@@ -60,7 +60,7 @@ static void step(int number, int state, const char *text) {
 static void *work(void *unused) {
     (void)unused;
     if (!freopen("/data/ps5-clang/python.txt", "w", stderr)) say("no python.txt");   /* where Python writes if it stops */
-    static const PythonCalls calls = {say, step};
+    static const PythonCalls calls = {.say = say, .step = step};
     static const char *const arguments[] = {"/app0/lifter/src", "/app0/input/exefs", WORK, "/app0/input/expected.txt", NULL};
     const int fine = python_run("/app0/lifter/python.zip", "/app0/lifter", "lift_test", arguments, &calls);
     pthread_mutex_lock(&lock);

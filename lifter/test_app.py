@@ -3,10 +3,8 @@
 EXEFS: your own dump's exefs folder. GEN: the C a computer made of it with the same ps5-kit (the lifter's own result, not edited later).
 app/app.py says what is needed. The app holds your game's program in input/. Never publish it.
 """
-import glob
 import hashlib
 import os
-import re
 import shutil
 import sys
 
@@ -15,17 +13,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "app"))
 import app  # noqa: E402
 
 KIT_SRC = os.path.join(app.KIT, "src")
-sources = [os.path.join(HERE, n) for n in ("test_main.c", "python.c", "wide.c", "none.c", "_lift.cpp")] + [
-    os.path.join(app.APP, n) for n in ("missing.c", "ui.c", "draw.c", "screen.c")]
-python = ["-I" + app.PYTHON + "/include", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-Wno-cast-function-type"]
-translator = '-DTRANSLATOR="%s/third_party/a64-kit/lift/suyu/arm64_to_c.h"' % KIT_SRC
-local = []   # what wide.c and none.c define
-for n in ("wide.c", "none.c"):
-    with open(os.path.join(HERE, n)) as f:
-        text = f.read()
-    local += re.findall(r"^(?:size_t|W|int|long) \*?(\w+)\(", text, re.M) + re.findall(r"NONE\((\w+)\)(?! long)", text)
-out = app.build("PPSA99337", "Lifter test", os.path.join(app.ROOT, "work", "lifttest"), sources, sorted(glob.glob(app.PYTHON + "/lib/*.a")), icon="A > C",
-                flags={"python.c": python, "wide.c": ["-fno-builtin", "-w"], "none.c": ["-fno-builtin", "-w"], "_lift.cpp": ["-std=c++20", translator]}, local=local)
+sources, libraries, flags, local = app.lifter()
+sources += [os.path.join(HERE, "test_main.c")] + [os.path.join(app.APP, n) for n in ("missing.c", "ui.c", "draw.c", "screen.c")]
+out = app.build("PPSA99337", "Lifter test", os.path.join(app.ROOT, "work", "lifttest"), sources, libraries, icon="A > C", flags=flags, local=local)
 for d in ("input", "lifter"):
     shutil.rmtree(os.path.join(out, d), ignore_errors=True)
     os.makedirs(os.path.join(out, d))

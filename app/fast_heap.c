@@ -49,6 +49,10 @@ static _Atomic uintptr_t base;
 
 static pthread_mutex_t page_lock = PTHREAD_MUTEX_INITIALIZER;
 static char *block, *block_end;
+static uint16_t block_of[PAGES];                       /* the number of a page's block */
+static struct { char *start; int empty; } blocks[(PS5_HEAP_RANGE / BLOCK) + 1];
+static int block_count;
+static Piece *empty_pages;                             /* pages that fast_heap_tidy found with nothing in them */
 static _Atomic(Piece *) returned[CLASSES];             /* pieces that a thread without a heap gave back */
 
 /* thread_key -> heap. Only a thread itself writes its own entry, and only its own entry can match its key. */
@@ -90,6 +94,7 @@ void fast_heap_enter(int index) {
     }
 }
 void fast_heap_leave(void) {
+    fast_heap_tidy();
     const uintptr_t key = thread_key();
     for (unsigned i = slot_of(key), n = 0; n < SLOTS; i = (i + 1) % SLOTS, n++)
         if (atomic_load(&slots[i].key) == key) { atomic_store(&slots[i].key, 2); return; }
@@ -116,13 +121,21 @@ static __attribute__((noinline)) void *refill(Heap *h, int c) {
         }
     }
     pthread_mutex_lock(&page_lock);
-    if (block == block_end) {
-        block = ps5_heap_memalign(PAGE, BLOCK);
-        block_end = block ? block + BLOCK : NULL;
+    char *page = (char *)empty_pages;
+    if (page) empty_pages = empty_pages->next;
+    else {
+        if (block == block_end) {
+            block = block_count < (int)(sizeof blocks / sizeof *blocks) ? ps5_heap_memalign(PAGE, BLOCK) : NULL;
+            block_end = block ? block + BLOCK : NULL;
+            if (block) {
+                for (int i = 0; i < BLOCK / PAGE; i++) block_of[(((uintptr_t)block - base) >> PAGE_BITS) + i] = (uint16_t)block_count;
+                blocks[block_count++].start = block;
+            }
+        }
+        page = block;
+        if (page) block += PAGE;
     }
-    char *page = block;
     if (page) {
-        block += PAGE;
         page_class[((uintptr_t)page - base) >> PAGE_BITS] = (uint8_t)(c + 1);
     }
     pthread_mutex_unlock(&page_lock);
@@ -130,6 +143,98 @@ static __attribute__((noinline)) void *refill(Heap *h, int c) {
     h->fresh[c] = page + size;
     h->fresh_end[c] = page + PAGE / size * size;
     return page;
+}
+
+static void tidy(Heap *h) {
+    static uint16_t counts[FAST_HEAPS][PAGES];
+    uint16_t *count = counts[h - heaps];
+    Piece *empty = NULL, *last = NULL;
+    for (int c = 0; c < CLASSES; c++) {
+        const unsigned whole = (unsigned)(PAGE / size_of(c));
+        size_t low = PAGES, high = 0;
+        for (Piece *p = h->free[c]; p; p = p->next) {
+            const size_t page = ((uintptr_t)p - base) >> PAGE_BITS;
+            count[page]++;
+            if (page < low) low = page;
+            if (page > high) high = page;
+        }
+        Piece **at = &h->free[c];
+        for (Piece *p = h->free[c], *next; p; p = next) {
+            next = p->next;
+            const size_t page = ((uintptr_t)p - base) >> PAGE_BITS;
+            if (count[page] != whole) {
+                *at = p;
+                at = &p->next;
+            } else if (!((uintptr_t)p & (PAGE - 1))) { /* all of the page's pieces are here: its first one stands for it */
+                page_class[page] = 0;
+                p->next = empty;
+                empty = p;
+                if (!last) last = p;
+            }
+        }
+        *at = NULL;
+        if (low <= high) memset(count + low, 0, (high - low + 1) * sizeof *count);
+    }
+    if (!empty) return;
+    pthread_mutex_lock(&page_lock);
+    last->next = empty_pages;
+    empty_pages = empty;
+    pthread_mutex_unlock(&page_lock);
+}
+
+void fast_heap_tidy(void) {
+    Heap *h = my_heap();
+    if (h) tidy(h);
+}
+
+static void move(Piece *from, Heap *to, int c) {
+    for (Piece *next; from; from = next) {
+        next = from->next;
+        from->next = to->free[c];
+        to->free[c] = from;
+    }
+}
+
+size_t fast_heap_release(void) {
+    /* Everything free into the first heap, so that a page whose pieces lie with several is seen as empty too */
+    for (int c = 0; c < CLASSES; c++) {
+        for (int i = 0; i < FAST_HEAPS; i++) {
+            Heap *h = &heaps[i];
+            for (; h->fresh[c] != h->fresh_end[c]; h->fresh[c] += size_of(c)) {
+                ((Piece *)h->fresh[c])->next = NULL;
+                move((Piece *)h->fresh[c], heaps, c);
+            }
+            if (i) move(h->free[c], heaps, c), h->free[c] = NULL;
+        }
+        move(atomic_exchange(&returned[c], NULL), heaps, c);
+    }
+    tidy(heaps);
+    Piece **at = &empty_pages;
+    size_t given = 0;
+    pthread_mutex_lock(&page_lock);
+    for (int i = 0; i < block_count; i++) blocks[i].empty = 0;
+    for (Piece *p = empty_pages; p; p = p->next) blocks[block_of[((uintptr_t)p - base) >> PAGE_BITS]].empty++;
+    for (Piece *p = empty_pages, *next; p; p = next) {
+        next = p->next;
+        if (blocks[block_of[((uintptr_t)p - base) >> PAGE_BITS]].empty == BLOCK / PAGE) continue;
+        *at = p;
+        at = &p->next;
+    }
+    *at = NULL;
+    for (int i = 0; i < block_count; i++) {
+        if (blocks[i].empty != BLOCK / PAGE) continue;
+        if (blocks[i].start == block_end - BLOCK) block = block_end = NULL;   /* the newest one, all handed out and back */
+        ps5_heap_free(blocks[i].start);
+        given += BLOCK;
+        /* the last block takes its number */
+        if (i != --block_count) {
+            blocks[i] = blocks[block_count];
+            for (int k = 0; k < BLOCK / PAGE; k++) block_of[(((uintptr_t)blocks[i].start - base) >> PAGE_BITS) + k] = (uint16_t)i;
+            i--;
+        }
+    }
+    pthread_mutex_unlock(&page_lock);
+    return given;
 }
 
 /* The class of one of our pieces, or -1. */

@@ -36,6 +36,7 @@ static void *run(void *at) {
     uint64_t r = 88172645463325252ull + (unsigned)id;
     static unsigned char *hold[THREADS][HOLD];
     for (int t = 0; t < TURNS; t++) {
+        if (t % 100000 == 99999) fast_heap_tidy();
         r ^= r << 13, r ^= r >> 7, r ^= r << 17;
         unsigned char **h = &hold[id][r % HOLD];
         size_t n = 8 + (r >> 20) % ((r >> 40) % 8 ? 200 : (r >> 44) % 64 ? 5000 : 60000);
@@ -69,6 +70,7 @@ static void *run(void *at) {
     fast_heap_leave();
     return NULL;
 }
+static void check_free(unsigned char *p) { if (p) check(p), __wrap_free(p); }
 int main(void) {
     test_range = mmap(NULL, (size_t)16 << 30, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
     if (test_range == MAP_FAILED) return 2;
@@ -76,7 +78,9 @@ int main(void) {
         pthread_t t[THREADS];
         for (int i = 0; i < THREADS; i++) pthread_create(&t[i], NULL, run, (void *)(intptr_t)i);
         for (int i = 0; i < THREADS; i++) pthread_join(t[i], NULL);
-        printf("round %d: %d errors, %.0f MB asked for\n", round, errors, test_used / 1e6);
+        for (int i = 0; i < 64; i++) { check_free(atomic_exchange(&passed[i], NULL)); }
+        const size_t given = fast_heap_release();
+        printf("round %d: %d errors, %.0f MB asked for, %.0f MB given back\n", round, errors, test_used / 1e6, given / 1e6);
     }
     fast_heap_enter(0);
     void *p[8];
