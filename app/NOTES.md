@@ -28,8 +28,16 @@ One 25.4 MB file of generated C, ps5-kit's options (-O1), 13 cores visible, 11.7
 - Profile: finding captured pointers is about 9% of the time (LLVM's visited set is per use; per value would do). Homebrew's Clang is faster partly
   because it is built with a profile (PGO); that is open for ours.
 
-## The lifter, before any work on it (Mac M4, one process, Splatoon Raiders)
+## The lifter (Mac M4, Splatoon Raiders)
 
-- Finding 257,323 functions (18.4 million instructions): 19 s. Coverage report: 12 s, not needed for a build. Memory: 2.2 GB.
-- Writing the C: about 170 s in one process (a sample of 1 in 25 functions took 6.7 s), of which the C++ translator is a small part.
-- With the edits after it (30 to 50 s), about 4 minutes on the Mac in one process; the PS5 is 4 to 5 times slower for one thread.
+- `lifter/run_lift.py` runs ps5-kit's lifter in one process, with `lifter/_lift.cpp` instead of the packages numpy, lz4 and capstone and of the
+  a64emit library. All 81 files are byte for byte those of the ordinary lift with ten processes. (Squid2Recomp's build removes 22 stubs from
+  `a64_stubs.c` afterwards, so compare with the file before that.)
+- 182 s, 2.2 GB: finding 257,323 functions (18.4 million instructions) 20 s, writing the C 118 s, splitting 8 s, patches 7 s, page marks 20 s,
+  tables 4 s. The coverage report (12 s) is left out.
+- On the PS5 (firmware 13.60, Python 3.12.3 in the app, one thread): 679 s, at most 2.6 GB, and all 81 files byte for byte the computer's.
+  Writing the C 452 s, splitting 26 s, patches 11 s, page marks 91 s, tables 15 s. That is 3.7 times the Mac's time.
+- What stopped the first two tries: ps5-kit's `ps5_sysconf` called itself (`app/missing.c`), and Python wants the current folder, which an app
+  doesn't have, unless its program name has a folder (`lifter/python.c`).
+- To build `_lift` for a computer's Python: `clang++ -std=c++20 -O2 -bundle -undefined dynamic_lookup -I<Python's include>
+  -DTRANSLATOR='"<ps5-kit>/kit/src/third_party/a64-kit/lift/suyu/arm64_to_c.h"' lifter/_lift.cpp -o _lift.so`, then `lifter/test_lift.py <ps5-kit>/kit/src`.
